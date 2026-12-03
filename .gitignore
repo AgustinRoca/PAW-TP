@@ -127,3 +127,6 @@ target/
 # End of https://www.gitignore.io/api/java-web,intellij
 .DS_Store
 **/application-local.properties
+
+# JWT signing key (generate locally, never commit)
+webapp/src/main/resources/token.key

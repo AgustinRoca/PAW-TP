@@ -1,5 +1,6 @@
 package ar.edu.itba.paw.services.email;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -9,18 +10,22 @@ import java.util.Properties;
 
 @Configuration
 public class EmailSender {
-    protected static final int EMAIL_PORT = 587;
-    protected static final String EMAIL_URL = "REMOVED";
-    protected static final String EMAIL_USER = "medicare.paw@gmail.com";
-    protected static final String EMAIL_PASSWORD = "REMOVED";
+    private static final int EMAIL_PORT = 587;
+    private static final String EMAIL_URL = "REMOVED";
+
+    @Value("${mail.user}")
+    private String emailUser;
+
+    @Value("${mail.pass}")
+    private String emailPassword;
 
     @Bean
     public JavaMailSender mailSender() {
         JavaMailSenderImpl mailSender = new JavaMailSenderImpl();
         mailSender.setHost(EMAIL_URL);
         mailSender.setPort(EMAIL_PORT);
-        mailSender.setUsername(EMAIL_USER);
-        mailSender.setPassword(EMAIL_PASSWORD);
+        mailSender.setUsername(emailUser);
+        mailSender.setPassword(emailPassword);
 
         Properties properties = mailSender.getJavaMailProperties();
         properties.put("mail.transport.protocol", "smtp");
@@ -28,9 +33,5 @@ public class EmailSender {
         properties.put("mail.smtp.starttls.enable", "true");
         properties.put("mail.debug", "false");
         return mailSender;
-    }
-
-    static String getEmailUser() {
-        return EMAIL_USER;
     }
 }

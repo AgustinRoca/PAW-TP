@@ -10,6 +10,7 @@ import org.joda.time.LocalDateTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -34,6 +35,9 @@ import static org.joda.time.DateTimeConstants.*;
 
 @Component
 public class EmailServiceImpl implements EmailService {
+    @Value("${mail.user}")
+    private String emailUser;
+
     @Autowired
     private JavaMailSender javaMailSender;
     @Autowired
@@ -84,7 +88,7 @@ public class EmailServiceImpl implements EmailService {
         mailMessage.setSubject(subject, "UTF-8");
 
         MimeMessageHelper helper = new MimeMessageHelper(mailMessage, true, "UTF-8");
-        helper.setFrom(EmailSender.getEmailUser());
+        helper.setFrom(emailUser);
         helper.setTo(parsed);
         helper.setText(html, true);
 

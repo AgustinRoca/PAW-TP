@@ -97,3 +97,7 @@ These accounts were used on the course deployment:
 
 - The build depends on `jersey` `3.0-SNAPSHOT` from `maven.java.net`, which is no longer online. Maven can only resolve it from a local cache. Moving to a released Jersey version would fix this.
 - The project needs JDK 8. Newer JDKs fail during annotation processing because JAXB was removed from the JDK.
+
+## License
+
+[MIT](LICENSE)

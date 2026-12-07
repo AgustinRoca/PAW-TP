@@ -62,9 +62,7 @@ public class UserResource extends GenericAuthenticationResource {
             @Context HttpHeaders httpheaders) {
         this.assertCreateUserConditions(httpheaders, request, doctorSignUp.getUser().getEmail());
 
-        Optional<Locality> locality = doctorSignUp.getLocalityId() == null
-                ? Optional.empty()
-                : this.localityService.findById(doctorSignUp.getLocalityId());
+        Optional<Locality> locality = this.localityService.findById(doctorSignUp.getLocalityId());
         if (!locality.isPresent()) {
             throw this.unprocessableEntity(ErrorConstants.USER_CREATE_NONEXISTENT_LOCALITY);
         }

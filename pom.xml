@@ -29,7 +29,6 @@
         <logback.version>1.1.2</logback.version>
         <logback-ext-spring.version>0.1.1</logback-ext-spring.version>
         <javax.mail-api.version>1.5.5</javax.mail-api.version>
-        <javax.mail.version>1.4.7</javax.mail.version>
         <commons-fileupload.version>1.3.1</commons-fileupload.version>
         <org.hibernate.version>5.1.0.Final</org.hibernate.version>
         <org.hibernate.jpa.version>1.0.0.Final</org.hibernate.jpa.version>
@@ -111,9 +110,10 @@
                 <version>${javax.mail-api.version}</version>
             </dependency>
             <dependency>
-                <groupId>javax.mail</groupId>
-                <artifactId>mail</artifactId>
-                <version>${javax.mail.version}</version>
+                <!-- The implementation of the same JavaMail version as the API (it was javax.mail:mail 1.4.7) -->
+                <groupId>com.sun.mail</groupId>
+                <artifactId>javax.mail</artifactId>
+                <version>${javax.mail-api.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.apache.commons</groupId>

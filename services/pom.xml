@@ -104,6 +104,12 @@
             <artifactId>javax.mail-api</artifactId>
         </dependency>
         <dependency>
+            <!-- The API jar alone can't build a message; the webapp provides this at runtime -->
+            <groupId>com.sun.mail</groupId>
+            <artifactId>javax.mail</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-text</artifactId>
         </dependency>

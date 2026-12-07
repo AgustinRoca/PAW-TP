@@ -18,10 +18,11 @@ sql() { docker exec -i "$PG" psql -U paw -d paw -v ON_ERROR_STOP=1 -qtA -c "$1";
 dump_logs() {
     echo "::group::Tomcat and app logs"
     docker logs tomcat 2>&1 | tail -n 100 || true
-    docker exec tomcat sh -c 'tail -n 300 /usr/local/tomcat/logs/paw.*root*.log' || true
+    docker exec tomcat sh -c 'tail -n 200 /usr/local/tomcat/logs/paw.*.log' || true
     echo "::endgroup::"
 }
-trap 'dump_logs' ERR
+# On any failure, including an unexpected error that stops the script
+trap 'status=$?; [ "$status" = 0 ] || dump_logs; exit "$status"' EXIT
 
 # --- Deploy ---------------------------------------------------------------------------------------------------
 sql "CREATE EXTENSION IF NOT EXISTS unaccent"
@@ -54,7 +55,7 @@ for i in $(seq 1 90); do
     [ "$code" = 200 ] && break
     sleep 2
 done
-[ "$code" = 200 ] || { echo "The API didn't start (last status: $code)"; dump_logs; exit 1; }
+[ "$code" = 200 ] || { echo "The API didn't start (last status: $code)"; exit 1; }
 echo "API up after about $((i * 2)) s"
 
 # Hibernate created the tables at startup; add the reference data a doctor's office needs
@@ -82,7 +83,7 @@ check() {  # check DESCRIPTION EXPECTED ACTUAL
     fi
 }
 
-cookie() { grep -i "^set-cookie: $1=" "$H" | tail -n 1 | sed -E 's/^[^=]*=//; s/;.*//' | tr -d '\r'; }
+cookie() { grep -i "^set-cookie: $1=" "$H" | tail -n 1 | sed -E 's/^[^=]*=//; s/;.*//' | tr -d '\r' || true; }
 session() { echo "X-Jwt=$(cookie X-Jwt)"; }
 refresh_token() { cookie X-Refresh-Token; }
 
@@ -96,13 +97,14 @@ TOMORROW_DAY=$(LC_ALL=C date -u -d tomorrow +%A | tr '[:lower:]' '[:upper:]')
 RANGE="from_year=$TOMORROW_Y&from_month=$TOMORROW_M&from_day=$TOMORROW_D&to_year=$TOMORROW_Y&to_month=$TOMORROW_M&to_day=$TOMORROW_D"
 DATE_JSON() { echo "{\"year\":$TOMORROW_Y,\"month\":$TOMORROW_M,\"day\":$TOMORROW_D,\"hour\":$1,\"minute\":$2}"; }
 
-# sign_up_doctor EMAIL: signs up, verifies and refreshes; sets $DOCTOR_ID and $DOCTOR_COOKIE
+# sign_up_doctor EMAIL: signs up, verifies and refreshes; sets $DOCTOR_ID, $DOCTOR_USER_ID and $DOCTOR_COOKIE
 sign_up_doctor() {
     COOKIE=
     call POST /users application/vnd.user.doctor.create.v1+json \
         "{\"email\":\"$1\",\"firstName\":\"Doc\",\"surname\":\"Tor\",\"password\":\"$PASSWORD\",\"phone\":\"1122334455\",\"registrationNumber\":1234,\"localityId\":$LOCALITY,\"street\":\"Calle 123\"}"
     check "doctor sign-up with a street" 201 "$STATUS"
     DOCTOR_ID=$(jq -r '.doctors[0].id' "$B")
+    DOCTOR_USER_ID=$(jq -r '.user.id' "$B")
     check "the doctor's phone is the phone" 1122334455 "$(jq -r '.doctors[0].phone' "$B")"
     check "the doctor's email is the email" "$1" "$(jq -r '.doctors[0].email' "$B")"
     local refresh
@@ -148,6 +150,7 @@ check "a used token is a 404" 404 "$STATUS"
 # --- Doctor: workdays -------------------------------------------------------------------------------------------
 sign_up_doctor doctor1@medicare.test
 DOCTOR1_ID=$DOCTOR_ID
+DOCTOR1_USER_ID=$DOCTOR_USER_ID
 DOCTOR1_COOKIE=$DOCTOR_COOKIE
 
 workday() { echo "[{\"day\":\"$TOMORROW_DAY\",\"start\":{\"hour\":$1,\"minute\":$2},\"end\":{\"hour\":$3,\"minute\":$4}}]"; }
@@ -193,6 +196,7 @@ check "booking 9:00 again after cancelling" 201 "$STATUS"
 # --- Another doctor can't edit this one --------------------------------------------------------------------------
 sign_up_doctor doctor2@medicare.test
 DOCTOR2_ID=$DOCTOR_ID
+DOCTOR2_USER_ID=$DOCTOR_USER_ID
 DOCTOR2_COOKIE=$DOCTOR_COOKIE
 DOCTOR_UPDATE='{"phone":"999","email":"changed@medicare.test","specialtyIds":[]}'
 COOKIE=$DOCTOR2_COOKIE
@@ -210,7 +214,7 @@ check "its appointments are cancelled" 0 "$(sql "SELECT count(*) FROM appointmen
 
 # --- Profile pictures ------------------------------------------------------------------------------------------------
 COOKIE=
-call GET "/users/$DOCTOR2_ID/picture"
+call GET "/users/$DOCTOR2_USER_ID/picture"
 check "the default picture" 200 "$STATUS"
 printf '\x89PNG\r\n\x1a\nnot really a png' > "$WORK/picture.png"
 upload() {
@@ -223,7 +227,7 @@ check "one picture left" 1 "$(sql "SELECT count(*) FROM picture")"
 
 # --- Profile -------------------------------------------------------------------------------------------------------
 COOKIE=$PATIENT_COOKIE
-call PUT "/users/$DOCTOR1_ID" application/vnd.user.update.v1+json '{"firstName":"Mallory"}'
+call PUT "/users/$DOCTOR1_USER_ID" application/vnd.user.update.v1+json '{"firstName":"Mallory"}'
 check "a user can't edit another user" 403 "$STATUS"
 call PUT "/users/$PATIENT_ID" application/vnd.user.update.v1+json '{"email":"patient2@medicare.test"}'
 check "changing the email" 200 "$STATUS"
@@ -238,8 +242,5 @@ check "logging out without an access token" 204 "$STATUS"
 call POST /auth/refresh
 check "the refresh token no longer works" 404 "$STATUS"
 
-if [ "$FAILED" != 0 ]; then
-    dump_logs
-    exit 1
-fi
+[ "$FAILED" = 0 ] || exit 1
 echo "All end-to-end checks passed"

@@ -91,6 +91,8 @@ public class UserServiceImpl extends GenericSearchableServiceImpl<UserDao, User,
         }
 
         doctor.setOffice(office);
+        // doctor.user_id is NOT NULL: without this no doctor could sign up
+        doctor.setUser(newUser);
         this.doctorService.create(doctor);
 
         return newUser;

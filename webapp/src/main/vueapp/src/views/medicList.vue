@@ -50,7 +50,7 @@
                             <button type="button" class="btn btn-info btn-sm prevButton" @click="previous">{{ prevPage }}</button>
                         </div>
                         <p class="d-inline mx-2">{{ $t('Page_of_totalPages', [page, totalPages]) }}</p>
-                        <div v-if="remainingPages != 0">
+                        <div v-if="remainingPages > 0">
                             <button type="button" class="btn btn-info btn-sm nextButton" @click="next">{{ nextPage }}</button>
                         </div>
                         <div v-if="remainingPages > 1">
@@ -124,7 +124,7 @@
                             <button type="button" class="btn btn-info btn-sm prevButton" @click="previous">{{ prevPage }}</button>
                         </div>
                         <p class="d-inline mx-2">{{ $t('Page_of_totalPages', [page, totalPages]) }}</p>
-                        <div v-if="remainingPages != 0">
+                        <div v-if="remainingPages > 0">
                             <button type="button" class="btn btn-info btn-sm nextButton" @click="next">{{ nextPage }}</button>
                         </div>
                         <div v-if="remainingPages > 1">
@@ -261,19 +261,37 @@ export default class MedicList extends Vue {
         e.stopPropagation();
         e.preventDefault();
 
-        this.search();
-    }
-
-    async search() {
+        // A new search starts again from the first page, the $route watcher runs it
         this.$router.push({
-            path: createPath("/mediclist/" + this.page.toString()),
+            path: createPath("/mediclist/1"),
             query: {
-                name: this.name,
+                name: this.inputName,
                 specialties: this.selectedSpecialty?.toString(),
                 localities: this.selectedLocality?.toString()
             }
         }).catch(() => {});
+    }
 
+    // The URL is the source of truth: filters are loaded from it before every search
+    private loadFiltersFromRoute(): void {
+        this.inputName = this.name;
+        // Reset first, searchedSpecialties/searchedLocalities also include the current selection
+        this.selectedSpecialty = null;
+        this.selectedLocality = null;
+        this.selectedSpecialty = this.searchedSpecialties.length > 0 ? this.searchedSpecialties[0].id : null;
+        this.selectedLocality = this.searchedLocalities.length > 0 ? this.searchedLocalities[0].id : null;
+    }
+
+    @Watch('$route')
+    async onRouteChange(): Promise<void> {
+        // Covers pagination, new searches and browser back/forward
+        if (this.$route.name !== 'MedicList') return;
+
+        this.loadFiltersFromRoute();
+        await this.search();
+    }
+
+    async search() {
         let response = await this.getDoctorService().list({
             page: this.page,
             name: this.inputName,
@@ -307,8 +325,7 @@ export default class MedicList extends Vue {
         await this.$store.dispatch('localities/loadLocalities', localityActionTypes.loadLocalities());
         await this.$store.dispatch('doctorSpecialties/loadDoctorSpecialties', doctorSpecialtyActionTypes.loadDoctorSpecialties());
 
-        this.selectedSpecialty = this.searchedSpecialties.length > 0 ? this.searchedSpecialties[0].id : null;
-        this.selectedLocality = this.searchedLocalities.length > 0 ? this.searchedLocalities[0].id : null;
+        this.loadFiltersFromRoute();
 
         await this.search();
     }
@@ -334,7 +351,6 @@ export default class MedicList extends Vue {
             path: createPath("/mediclist/" + page.toString()),
             query: this.$route.query
         }).catch(()=>{});
-        this.search();
     }
 }
 </script>

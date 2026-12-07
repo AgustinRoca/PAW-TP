@@ -4,6 +4,7 @@ import ar.edu.itba.paw.interfaces.daos.AppointmentDao;
 import ar.edu.itba.paw.interfaces.services.EmailService;
 import ar.edu.itba.paw.interfaces.services.PatientService;
 import ar.edu.itba.paw.interfaces.services.WorkdayService;
+import ar.edu.itba.paw.interfaces.services.exceptions.InvalidAppointmentDateException;
 import ar.edu.itba.paw.interfaces.services.exceptions.InvalidAppointmentStatusChangeException;
 import ar.edu.itba.paw.models.*;
 import ar.edu.itba.paw.services.AppointmentServiceImpl;
@@ -16,9 +17,11 @@ import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
@@ -185,5 +188,85 @@ public class AppointmentServiceImplTest {
         Appointment appointment = appointmentService.create(appointmentModel(), userModel());
 
         assertEquals(appointmentModel(), appointment);
+    }
+
+    private Workday workdayModel(int id) {
+        // 12:00 to 13:00 on the appointment's weekday: slots at 12:00, 12:15, 12:30 and 12:45
+        Workday workday = new Workday();
+        workday.setId(id);
+        workday.setDoctor(doctorModel());
+        workday.setDay(WorkdayDay.from(dateModel()));
+        workday.setStartHour(HOUR);
+        workday.setStartMinute(0);
+        workday.setEndHour(HOUR + 1);
+        workday.setEndMinute(0);
+        return workday;
+    }
+
+    private Appointment appointmentAt(int id, int minute, AppointmentStatus status) {
+        Appointment appointment = appointmentModel();
+        appointment.setId(id);
+        appointment.setFromDate(dateModel().withMinuteOfHour(minute));
+        appointment.setAppointmentStatus(status);
+        return appointment;
+    }
+
+    private List<LocalDateTime> availableSlots() {
+        LocalDateTime dayStart = dateModel().withTime(0, 0, 0, 0);
+        return appointmentService
+                .findAvailableTimeslotsInDateInterval(doctorModel(), dayStart, dayStart.withTime(23, 59, 59, 999))
+                .stream()
+                .map(AppointmentTimeSlot::getDate)
+                .collect(Collectors.toList());
+    }
+
+    @Test
+    public void cancelledAppointmentsFreeTheirSlot() {
+        Mockito.when(workdayServiceMock.findByDoctor(doctorModel(), WorkdayDay.from(dateModel())))
+                .thenReturn(Collections.singletonList(workdayModel(1)));
+        Mockito.when(appointmentDaoMock.findByDoctorsAndDate(Mockito.eq(Collections.singletonList(doctorModel())), Mockito.any(LocalDateTime.class)))
+                .thenReturn(Arrays.asList(
+                        appointmentAt(1, 0, AppointmentStatus.CANCELLED),
+                        appointmentAt(2, 15, AppointmentStatus.PENDING)
+                ));
+
+        assertEquals(
+                Arrays.asList(dateModel().withMinuteOfHour(0), dateModel().withMinuteOfHour(30), dateModel().withMinuteOfHour(45)),
+                availableSlots()
+        );
+    }
+
+    @Test
+    public void overlappingWorkdaysDontRepeatSlots() {
+        Mockito.when(workdayServiceMock.findByDoctor(doctorModel(), WorkdayDay.from(dateModel())))
+                .thenReturn(Arrays.asList(workdayModel(1), workdayModel(2)));
+        Mockito.when(appointmentDaoMock.findByDoctorsAndDate(Mockito.eq(Collections.singletonList(doctorModel())), Mockito.any(LocalDateTime.class)))
+                .thenReturn(Collections.singletonList(appointmentAt(1, 15, AppointmentStatus.PENDING)));
+
+        // Booking 12:15 has to remove it, not just one of two copies
+        assertEquals(
+                Arrays.asList(dateModel().withMinuteOfHour(0), dateModel().withMinuteOfHour(30), dateModel().withMinuteOfHour(45)),
+                availableSlots()
+        );
+    }
+
+    @Test(expected = InvalidAppointmentDateException.class)
+    public void aTakenSlotCantBeBookedAgain() {
+        AppointmentTimeSlot appointmentTimeSlot = new AppointmentTimeSlot();
+        appointmentTimeSlot.setDate(dateModel());
+        Mockito.when(workdayServiceMock.doctorWorks(Mockito.eq(doctorModel()), Mockito.eq(appointmentTimeSlot)))
+                .thenReturn(true);
+        Mockito.when(workdayServiceMock.findByDoctor(doctorModel(), WorkdayDay.from(dateModel())))
+                .thenReturn(Collections.singletonList(workdayModel(1)));
+        Mockito.when(appointmentDaoMock.findByDoctorsAndDate(Mockito.eq(Collections.singletonList(doctorModel())), Mockito.any(LocalDateTime.class)))
+                .thenReturn(Collections.singletonList(appointmentAt(7, 0, AppointmentStatus.PENDING)));
+
+        try {
+            appointmentService.create(appointmentModel(), userModel());
+        } finally {
+            // Nothing is created for a rejected booking, not even the patient
+            Mockito.verify(patientServiceMock, Mockito.never()).create(Mockito.any());
+            Mockito.verify(appointmentDaoMock, Mockito.never()).create(Mockito.any());
+        }
     }
 }

@@ -10,8 +10,12 @@ import java.util.Properties;
 
 @Configuration
 public class EmailSender {
-    private static final int EMAIL_PORT = 587;
-    private static final String EMAIL_URL = "REMOVED";
+    // The host was a placeholder ("REMOVED"), so no email could be sent. Gmail is what the README describes.
+    @Value("${mail.host:smtp.gmail.com}")
+    private String emailHost;
+
+    @Value("${mail.port:587}")
+    private int emailPort;
 
     @Value("${mail.user}")
     private String emailUser;
@@ -22,8 +26,8 @@ public class EmailSender {
     @Bean
     public JavaMailSender mailSender() {
         JavaMailSenderImpl mailSender = new JavaMailSenderImpl();
-        mailSender.setHost(EMAIL_URL);
-        mailSender.setPort(EMAIL_PORT);
+        mailSender.setHost(emailHost);
+        mailSender.setPort(emailPort);
         mailSender.setUsername(emailUser);
         mailSender.setPassword(emailPassword);
 
@@ -32,6 +36,10 @@ public class EmailSender {
         properties.put("mail.smtp.auth", "true");
         properties.put("mail.smtp.starttls.enable", "true");
         properties.put("mail.debug", "false");
+        // Without timeouts an unreachable server blocks the sending thread forever
+        properties.put("mail.smtp.connectiontimeout", "10000");
+        properties.put("mail.smtp.timeout", "10000");
+        properties.put("mail.smtp.writetimeout", "10000");
         return mailSender;
     }
 }

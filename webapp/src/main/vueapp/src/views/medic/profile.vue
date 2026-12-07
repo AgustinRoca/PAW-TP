@@ -195,7 +195,7 @@ import AddSpecialty from "./addSpecialty.vue";
 import AddWorkday from "./addWorkday.vue";
 import Modal from "@/components/modal.vue";
 
-import {createApiPath, isValidEmail, Nullable} from '~/logic/Utils';
+import {createApiPath, getErrorMessage, getResponseErrorMessage, isValidEmail, Nullable} from '~/logic/Utils';
 import defaultProfilePic from "@/assets/defaultProfilePic.svg";
 import {WorkdayService} from '~/logic/interfaces/services/WorkdayService';
 import TYPES from '~/logic/types';
@@ -470,13 +470,16 @@ export default class MedicProfile extends Vue {
         fetch(this.getApiUrl(`/users/${this.user.id}/picture`), {
             method: "POST",
             body: formData
-        }).then((r) => {
+        }).then(async (r) => {
             if (r.ok) {
                 this.$store.commit('users/updateProfilePictureTimestamp', userMutationTypes.updateProfilePictureTimestamp());
                 //TODO:show ok toast
+            } else {
+                // e.g. 422 IMAGE_TOO_BIG (over 5 MB) or 400 INVALID_IMAGE_TYPE
+                this.showErrorToast(await getResponseErrorMessage(r));
             }
         }).catch((e) => {
-            //TODO:show error message
+            this.showErrorToast(getErrorMessage(500));
         }).finally(()=>{
             this.uploadingProfilePic = false;
         });

@@ -48,7 +48,7 @@ public class LocalityDaoImpl extends GenericSearchableDaoImpl<Locality, Integer>
         Root<Locality> root = query.from(Locality.class);
 
         name = name.replace("%", "\\%");
-        name = name.replace("_", "\\%");
+        name = name.replace("_", "\\_");
 
         query.select(root);
         query.where(

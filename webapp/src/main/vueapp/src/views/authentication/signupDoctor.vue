@@ -212,6 +212,9 @@ export default class SignupDoctor extends Vue {
 
     @Watch('country', {immediate: true})
     loadProvinces(): void {
+        // The previous selection belongs to the previous country
+        this.province = null;
+        this.locality = null;
         if (!this.country) return;
 
         this.$store.dispatch('provinces/loadProvinces', provinceActionTypes.loadProvinces({
@@ -221,6 +224,7 @@ export default class SignupDoctor extends Vue {
 
     @Watch('province', {immediate: true})
     async loadLocalities(): Promise<void> {
+        this.locality = null;
         if (!this.province) return;
 
         let localities = await this.$container.get<LocalityService>(TYPES.Services.LocalityService)
@@ -296,7 +300,7 @@ export default class SignupDoctor extends Vue {
                     surname: this.surname,
                     specialtyIds: [],
                     localityId: this.locality!,
-                    address: this.address
+                    street: this.address
                 }
             }));
         }

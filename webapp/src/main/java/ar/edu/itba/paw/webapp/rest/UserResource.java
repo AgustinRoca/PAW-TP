@@ -25,7 +25,6 @@ import javax.ws.rs.core.HttpHeaders;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
 import javax.ws.rs.core.Response.Status;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collections;
@@ -63,7 +62,9 @@ public class UserResource extends GenericAuthenticationResource {
             @Context HttpHeaders httpheaders) {
         this.assertCreateUserConditions(httpheaders, request, doctorSignUp.getUser().getEmail());
 
-        Optional<Locality> locality = this.localityService.findById(doctorSignUp.getLocalityId());
+        Optional<Locality> locality = doctorSignUp.getLocalityId() == null
+                ? Optional.empty()
+                : this.localityService.findById(doctorSignUp.getLocalityId());
         if (!locality.isPresent()) {
             throw this.unprocessableEntity(ErrorConstants.USER_CREATE_NONEXISTENT_LOCALITY);
         }
@@ -75,7 +76,7 @@ public class UserResource extends GenericAuthenticationResource {
         office.setStreet(doctorSignUp.getStreet());
         office.setName("Consultorio de " + user.getFirstName() + " " + user.getSurname());
         office.setPhone(doctorSignUp.getUser().getPhone());
-        office.setPhone(doctorSignUp.getUser().getEmail());
+        office.setEmail(doctorSignUp.getUser().getEmail());
 
         Doctor doctor = new Doctor();
         doctor.setOffice(office);
@@ -203,7 +204,8 @@ public class UserResource extends GenericAuthenticationResource {
                     .getError();
         }
 
-        user = this.pictureService.changeProfilePic(user, picture);
+        // The user from the JWT can be up to an hour old, and its picture id with it
+        user = this.pictureService.changeProfilePic(userPath.get(), picture);
 
         return Response
                 .created(this.joinPaths(this.baseUrl, this.apiPath, "/users/" + user.getId().toString() + "/picture"))
@@ -247,7 +249,11 @@ public class UserResource extends GenericAuthenticationResource {
         if (id == null || user == null) throw this.missingBodyParams();
 
         boolean modifyUser = false;
-        User savedUser = this.assertUserNotFound(request);
+        User currentUser = this.assertUserUnauthorized(request);
+        if (!currentUser.getId().equals(id)) throw this.forbidden();
+        // The user from the JWT can be up to an hour old, so edit the saved one
+        User savedUser = this.userService.findById(id).orElseThrow(this::notFound);
+        boolean emailChanged = user.getEmail() != null && !user.getEmail().equals(savedUser.getEmail());
         if (user.getEmail() != null) {
             savedUser.setEmail(user.getEmail());
             modifyUser = true;
@@ -267,6 +273,12 @@ public class UserResource extends GenericAuthenticationResource {
 
         if (user.getPassword() != null)
             this.userService.updatePassword(savedUser, user.getPassword());
+
+        if (emailChanged) {
+            // update() marked the account unverified: send a verification email to the new address
+            this.userService.generateVerificationToken(savedUser, request.getLocale(), "/verify");
+        }
+        savedUser = this.userService.findById(id).orElseThrow(this::notFound);
 
         return Response.status(Status.OK).entity(savedUser).type(UserMIME.GET).build();
     }
@@ -295,7 +307,8 @@ public class UserResource extends GenericAuthenticationResource {
 
     private byte[] getDefaultProfilePicture() {
         try {
-            return IOUtils.toByteArray(new FileInputStream(new ClassPathResource("/defaultProfilePic.svg").getFile()));
+            // getInputStream also works when the WAR isn't unpacked (getFile doesn't)
+            return IOUtils.toByteArray(new ClassPathResource("/defaultProfilePic.svg").getInputStream());
         } catch (IOException e) {
             LOGGER.error("Could not found defaultProfilePic.svg");
             return null;

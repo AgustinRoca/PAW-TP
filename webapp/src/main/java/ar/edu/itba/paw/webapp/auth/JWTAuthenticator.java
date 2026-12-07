@@ -86,10 +86,11 @@ public class JWTAuthenticator {
         Optional<? extends GrantedAuthority> authority = authentication.getAuthorities().stream().findFirst();
         authority.ifPresent(grantedAuthority -> claims.put(Constants.JWT_CLAIMS_ROLE, grantedAuthority.getAuthority()));
 
+        // setClaims replaces every claim, so it goes before the standard ones
         String token = Jwts.builder()
+                .setClaims(claims)
                 .setIssuedAt(new Date())
                 .setIssuer(this.APP_HOST)
-                .setClaims(claims)
                 .setExpiration(new Date(System.currentTimeMillis() + Constants.JWT_EXPIRATION_MILLIS))
                 .signWith(SignatureAlgorithm.HS512, this.secret)
                 .compact();

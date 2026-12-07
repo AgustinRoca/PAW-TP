@@ -13,11 +13,12 @@ export class VerifyServiceImpl implements VerifyService {
     private rest: RestRepository;
 
     public async verify(token: string): Promise<true | APIError> {
+        // Errors are not toasted here: the verification page shows its own message
         let response = await this.rest.post<undefined, undefined>(getPathWithId(VerifyServiceImpl.PATH, token), {
             accepts: ErrorMIME,
             data: undefined,
             contentType: JSON_MIME
-        });
+        }, true);
 
         return response.isOk ? true : response.error!;
     }

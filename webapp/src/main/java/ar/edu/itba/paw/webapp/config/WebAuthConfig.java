@@ -64,8 +64,8 @@ public class WebAuthConfig extends WebSecurityConfigurerAdapter {
         http.antMatcher(API_PATH + "/**").sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             .and().authorizeRequests()
                 .antMatchers(HttpMethod.POST, API_PATH + "/login").anonymous()
-                .antMatchers(HttpMethod.POST, API_PATH + "/auth/logout").authenticated()
-                .antMatchers(HttpMethod.GET, API_PATH + "/verify/**").permitAll() // Verifies a user
+                .antMatchers(HttpMethod.POST, API_PATH + "/auth/logout").permitAll() // Works with an expired JWT too
+                .antMatchers(HttpMethod.POST, API_PATH + "/verify/**").permitAll() // Verifies a user (the token identifies them)
                 .antMatchers(HttpMethod.POST, API_PATH + "/auth/refresh").permitAll() // Refreshes the access token
                 .antMatchers(HttpMethod.POST, API_PATH + "/users").anonymous() // Creates a user
                 .antMatchers(HttpMethod.PUT, API_PATH + "/users/**").authenticated()

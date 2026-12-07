@@ -171,7 +171,7 @@ public class WebConfig {
     }
 
     private String buildJDBCUrl() {
-        return "jdbc:postgresql://" + this.DB_HOST + ":" + this.DB_PORT + "/" + this.DB_DB + "?useUnicode=true&amp;characterEncoding=utf8";
+        return "jdbc:postgresql://" + this.DB_HOST + ":" + this.DB_PORT + "/" + this.DB_DB + "?useUnicode=true&characterEncoding=utf8";
     }
 
     private static class MappingExceptionResolver extends SimpleMappingExceptionResolver {

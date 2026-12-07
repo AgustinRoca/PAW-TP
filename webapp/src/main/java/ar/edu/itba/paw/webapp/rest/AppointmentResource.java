@@ -1,5 +1,6 @@
 package ar.edu.itba.paw.webapp.rest;
 
+import ar.edu.itba.paw.interfaces.MediCareException;
 import ar.edu.itba.paw.interfaces.services.AppointmentService;
 import ar.edu.itba.paw.interfaces.services.DoctorService;
 import ar.edu.itba.paw.interfaces.services.PatientService;
@@ -133,7 +134,8 @@ public class AppointmentResource extends GenericResource {
 
         Appointment newAppointment = new Appointment();
         newAppointment.setDoctor(doctorOptional.get());
-        newAppointment.setMotive(appointment.getMotive());
+        // The column is NOT NULL; the booking form sends "" when the motive is left empty
+        newAppointment.setMotive(appointment.getMotive() == null ? "" : appointment.getMotive());
         newAppointment.setMessage(appointment.getMessage());
         newAppointment.setFromDate(appointment.getFromDate());
 
@@ -142,9 +144,17 @@ public class AppointmentResource extends GenericResource {
         else
             newAppointment.setLocale(Locale.ENGLISH);
 
+        Appointment createdAppointment;
+        try {
+            createdAppointment = this.appointmentService.create(newAppointment, user);
+        } catch (MediCareException e) {
+            // The slot isn't one the doctor offers, or it was just taken
+            throw this.unprocessableEntity(ErrorConstants.APPOINTMENT_CREATE_INVALID_DATE_FROM);
+        }
+
         return Response
                 .status(Status.CREATED)
-                .entity(this.appointmentService.create(newAppointment, user))
+                .entity(createdAppointment)
                 .type(AppointmentMIME.GET)
                 .build();
     }

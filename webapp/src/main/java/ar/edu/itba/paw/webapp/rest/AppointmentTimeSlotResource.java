@@ -46,8 +46,9 @@ public class AppointmentTimeSlotResource extends GenericResource {
         MIMEHelper.assertServerType(httpheaders, AppointmentTimeSlotMIME.GET_LIST);
 
         Optional<User> user = this.getUser(request);
-        if (!user.isPresent() || !user.get().getVerified())
-            throw this.forbidden();
+        // 401 lets the frontend refresh an expired session; 403 is for unverified accounts
+        if (!user.isPresent()) throw this.unauthorized();
+        if (!user.get().getVerified()) throw this.forbidden();
 
         if (fromYear == null || fromMonth == null || fromDay == null || toYear == null || toMonth == null || toDay == null || doctorId == null)
             throw this.missingQueryParams();

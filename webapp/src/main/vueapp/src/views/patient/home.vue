@@ -19,6 +19,7 @@
                                     <div class="profile-picture-container">
                                         <div style="margin-top: 100%;"></div>
                                         <img
+                                            v-if="appointmentDoctors[appointment.id]"
                                             class="profile-picture rounded-circle"
                                             :src="getApiUrl('/users/' + appointmentDoctors[appointment.id].user.id + '/picture')"
                                             alt="profile pic"

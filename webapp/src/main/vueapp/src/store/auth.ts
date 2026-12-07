@@ -72,9 +72,11 @@ const actions: DefineActionTree<AuthActions, AuthState, RootState> = {
         try {
             data = await promise;
         } catch (e) {
+        } finally {
+            // Always settle the login (resets loggingIn and the pending promise), even on failure
+            commit(authMutationTypes.setUser(data === null || data instanceof APIError ? null : data.user));
         }
 
-        commit(authMutationTypes.setUser(data === null || data instanceof APIError ? null : data.user));
         if (data != null && !(data instanceof APIError)) {
             if ((data as UserPatients).patients != null) {
                 commit(authMutationTypes.setPatients((data as UserPatients).patients));
@@ -82,9 +84,12 @@ const actions: DefineActionTree<AuthActions, AuthState, RootState> = {
                 commit(authMutationTypes.setDoctors((data as UserDoctors).doctors));
             }
         }
+
+        return data;
     },
     async reload({state, commit}) {
         if (state._userLoading.promise) return state._userLoading.promise;
+        if (state.reloading) return state.reloading;
 
         let promise = getService().reload();
 
@@ -94,6 +99,9 @@ const actions: DefineActionTree<AuthActions, AuthState, RootState> = {
         try {
             data = await promise;
         } catch (e) {
+        } finally {
+            // Clear it so the next expired JWT triggers a new refresh instead of reusing this settled one
+            commit(authMutationTypes.setReloading(null));
         }
 
         commit(authMutationTypes.setUser(data === null || data instanceof APIError ? null : data.user));
@@ -115,13 +123,14 @@ const actions: DefineActionTree<AuthActions, AuthState, RootState> = {
 
         commit(authMutationTypes.setPromise(null));
         try {
-            let result = await getService().logout();
-            if (!(result instanceof APIError)) {
-                commit(authMutationTypes.setUser(null));
-                commit(authMutationTypes.setPatients([]));
-                commit(authMutationTypes.setDoctors([]));
-            }
+            await getService().logout();
         } catch (e) {
+        } finally {
+            // The local session is always cleared, whatever the server answers.
+            // setDoctors goes before setPatients so isDoctor ends up false
+            commit(authMutationTypes.setUser(null));
+            commit(authMutationTypes.setDoctors([]));
+            commit(authMutationTypes.setPatients([]));
         }
     }
 };
@@ -172,10 +181,15 @@ const mutations: DefineMutationTree<AuthMutations, AuthState> = {
         }
     },
     setDoctor(state, {payload}): void {
-        let doctors: Doctor[];
+        let doctors: Doctor[] = [];
         let dataString: Nullable<string> = localStorage.getItem(DOCTORS_KEY);
-        if (!dataString || dataString.length === 0) doctors = [];
-        doctors = JSON.parse(dataString!);
+        if (dataString && dataString.length !== 0) {
+            try {
+                doctors = JSON.parse(dataString) || [];
+            } catch (e) {
+                doctors = [];
+            }
+        }
 
         if (doctors.length === 0) {
             if (payload.doctor) {
@@ -183,7 +197,6 @@ const mutations: DefineMutationTree<AuthMutations, AuthState> = {
                 doctors.push(payload.doctor);
                 localStorage.setItem(DOCTORS_KEY, JSON.stringify(doctors));
             }
-            localStorage.setItem(DOCTORS_KEY, JSON.stringify(payload));
         } else {
             let index = doctors.findIndex(value => value.id.toString() == payload.id.toString());
             if (!payload.doctor) {

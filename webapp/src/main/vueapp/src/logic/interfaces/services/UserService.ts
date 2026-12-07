@@ -15,7 +15,7 @@ export interface CreateUserDoctor extends CreateUser {
     registrationNumber?: number;
     specialtyIds: number[];
     localityId: number;
-    address: string;
+    street: string;
 }
 
 export interface CreateUserPatient extends CreateUser {

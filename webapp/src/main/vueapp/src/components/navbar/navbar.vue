@@ -25,8 +25,8 @@ export default class Navbar extends Vue {
     @Getter('auth/loggedIn')
     private readonly loggedIn: boolean;
 
-    logout(): void {
-        this.$store.dispatch('auth/logout', authActionTypes.logout());
+    async logout(): Promise<void> {
+        await this.$store.dispatch('auth/logout', authActionTypes.logout());
         if(this.$route.name != 'Landing'){
             this.$router.push({
                 name:"Landing"

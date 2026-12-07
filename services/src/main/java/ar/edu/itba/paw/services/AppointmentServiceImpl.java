@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
@@ -122,11 +123,22 @@ public class AppointmentServiceImpl extends GenericServiceImpl<AppointmentDao, A
     }
 
     @Override
+    @Transactional
     public Appointment create(Appointment appointment, User patientUser) throws InvalidAppointmentDateException {
         if (appointment.getFromDate().getMinuteOfHour() % 15 != 0)
             throw new InvalidMinutesException();
         if (!this.isValidDate(appointment.getDoctor(), appointment.getFromDate()))
             throw new InvalidAppointmentDateException();
+
+        // Validate everything before creating the patient
+        LocalDateTime newFrom = appointment.getFromDate();
+        LocalDateTime newTo = newFrom.plusMinutes(Appointment.DURATION);
+        for (Appointment appt : this.findActiveByDate(appointment.getDoctor(), newFrom)) {
+            if (appt.getFromDate().isBefore(newTo) && newFrom.isBefore(appt.getToDate())) {
+                throw new InvalidAppointmentAlreadyTakenException();
+            }
+        }
+
         Optional<Patient> optionalPatient = patientService.findByUserAndOffice(patientUser, appointment.getDoctor().getOffice());
         Patient patient;
         if(!optionalPatient.isPresent()){
@@ -140,13 +152,6 @@ public class AppointmentServiceImpl extends GenericServiceImpl<AppointmentDao, A
         appointment.setPatient(patient);
         appointment.setAppointmentStatus(AppointmentStatus.PENDING);
 
-        List<Appointment> appointments = this.findByDate(appointment.getDoctor(), appointment.getFromDate());
-        for (Appointment appt : appointments) {
-            if (appt.getFromDate().isAfter(appt.getFromDate()) && appt.getFromDate().isBefore(appt.getToDate())
-                    || (appt.getToDate().isAfter(appt.getFromDate()) && appt.getToDate().isBefore(appt.getToDate()))) {
-                throw new MediCareException("Appointment date overlaps with an existing one");
-            }
-        }
         Appointment appt = this.appointmentRepository.create(appointment);
         emailService.sendNewAppointmentNotificationEmail(appt);
         return appt;
@@ -166,7 +171,7 @@ public class AppointmentServiceImpl extends GenericServiceImpl<AppointmentDao, A
             hour += 1;
             minute = 0;
             if (hour == 24) {
-                fromDate.plusDays(1);
+                fromDate = fromDate.plusDays(1);
                 hour = 0;
             }
         }
@@ -205,16 +210,19 @@ public class AppointmentServiceImpl extends GenericServiceImpl<AppointmentDao, A
                                 ihour,
                                 imin
                         ));
-                        appointmentTimeSlots.add(appointmentTimeSlot);
+                        // Overlapping workdays (possible in old data) would otherwise list a slot twice
+                        if (!appointmentTimeSlots.contains(appointmentTimeSlot))
+                            appointmentTimeSlots.add(appointmentTimeSlot);
                     }
                 }
-
-                this.findByDate(doctor, fromDate).forEach(appointment -> {
-                    AppointmentTimeSlot appointmentTimeSlot = new AppointmentTimeSlot();
-                    appointmentTimeSlot.setDate(appointment.getFromDate());
-                    appointmentTimeSlots.remove(appointmentTimeSlot);
-                });
             }
+
+            // Booked slots aren't available; cancelled appointments free their slot
+            this.findActiveByDate(doctor, fromDate).forEach(appointment -> {
+                AppointmentTimeSlot appointmentTimeSlot = new AppointmentTimeSlot();
+                appointmentTimeSlot.setDate(appointment.getFromDate());
+                appointmentTimeSlots.removeAll(Collections.singleton(appointmentTimeSlot));
+            });
             fromDate = fromDate.plusDays(1);
             fromDate = fromDate.withTime(0, 0, 0, 0);
         }
@@ -229,7 +237,7 @@ public class AppointmentServiceImpl extends GenericServiceImpl<AppointmentDao, A
             weekslots.add(new LinkedList<>());
         }
         for (AppointmentTimeSlot timeSlot : timeSlots) {
-            if (timeSlot.getDate().getDayOfWeek() < 1 && timeSlot.getDate().getDayOfWeek() > 7) {
+            if (timeSlot.getDate().getDayOfWeek() < 1 || timeSlot.getDate().getDayOfWeek() > 7) {
                 weekslots.get(0).add(timeSlot);
             } else {
                 weekslots.get(timeSlot.getDate().getDayOfWeek()).add(timeSlot);
@@ -244,6 +252,7 @@ public class AppointmentServiceImpl extends GenericServiceImpl<AppointmentDao, A
     }
 
     @Override
+    @Transactional
     public List<Appointment> cancelAppointments(Workday workday) {
         List<Appointment> appointments = findPendingByWorkday(workday);
         this.appointmentRepository.cancelAppointments(appointments);
@@ -283,7 +292,7 @@ public class AppointmentServiceImpl extends GenericServiceImpl<AppointmentDao, A
     @Override
     public void remove(Integer id, User user, Locale locale) {
         Optional<Appointment> appointment = findById(id);
-        if (appointment.isPresent()) {
+        if (appointment.isPresent() && appointment.get().getAppointmentStatus() != AppointmentStatus.CANCELLED) {
             //get doctor for current user
             List<Doctor> doctors = this.doctorService.findByUser(user);
             //get patient for current user
@@ -327,6 +336,12 @@ public class AppointmentServiceImpl extends GenericServiceImpl<AppointmentDao, A
             return newStatus.equals(AppointmentStatus.COMPLETE);
         }
         return false;
+    }
+
+    private List<Appointment> findActiveByDate(Doctor doctor, LocalDateTime date) {
+        List<Appointment> appointments = new LinkedList<>(this.findByDate(doctor, date));
+        appointments.removeIf(appointment -> appointment.getAppointmentStatus() == AppointmentStatus.CANCELLED);
+        return appointments;
     }
 
     private boolean isValidDate(Doctor doctor, LocalDateTime fromDate) {

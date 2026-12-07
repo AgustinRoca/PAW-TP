@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    # JDK 8: newer JDKs fail in the JPA metamodel annotation processing
+    runs-on: ubuntu-latest
+    container: maven:3.9-eclipse-temurin-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          # Maven's repository also keeps the Node 10 download of frontend-maven-plugin
+          path: |
+            /root/.m2/repository
+            /root/.npm
+          key: build-${{ hashFiles('**/pom.xml', 'webapp/src/main/vueapp/package-lock.json') }}
+          restore-keys: build-
+      - name: Tests, Vue build and WAR
+        run: mvn -B -ntp verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webapp
+          path: webapp/target/webapp.war
+          if-no-files-found: error
+
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:12
+        env:
+          POSTGRES_USER: paw
+          POSTGRES_PASSWORD: paw
+          POSTGRES_DB: paw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: webapp
+          path: dist
+      - name: API checks on Tomcat 9 and PostgreSQL
+        run: bash .github/e2e.sh dist/webapp.war ${{ job.services.postgres.id }}

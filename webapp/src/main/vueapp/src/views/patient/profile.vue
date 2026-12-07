@@ -133,7 +133,7 @@ import editPencil from '@/assets/editPencil.svg';
 import {Component, Vue, Watch} from 'vue-property-decorator';
 import {User} from '~/logic/models/User';
 
-import {createApiPath, isValidEmail, Nullable} from '~/logic/Utils';
+import {createApiPath, getErrorMessage, getResponseErrorMessage, isValidEmail, Nullable} from '~/logic/Utils';
 import defaultProfilePic from "@/assets/defaultProfilePic.svg";
 import {State} from 'vuex-class';
 import {userActionTypes, userMutationTypes} from '~/store/types/user.types';
@@ -218,13 +218,16 @@ export default class PatientProfile extends Vue {
         fetch(this.getApiUrl(`/users/${this.user.id}/picture`), {
             method: "POST",
             body: formData
-        }).then((r) => {
+        }).then(async (r) => {
             if (r.ok) {
                 this.$store.commit('users/updateProfilePictureTimestamp', userMutationTypes.updateProfilePictureTimestamp());
                 //TODO:show ok toast
+            } else {
+                // e.g. 422 IMAGE_TOO_BIG (over 5 MB) or 400 INVALID_IMAGE_TYPE
+                this.showErrorToast(await getResponseErrorMessage(r));
             }
         }).catch((e) => {
-            //TODO:show error message
+            this.showErrorToast(getErrorMessage(500));
         }).finally(()=>{
             this.uploadingProfilePic = false;
         });

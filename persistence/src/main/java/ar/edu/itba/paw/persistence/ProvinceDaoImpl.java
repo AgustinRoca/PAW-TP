@@ -49,7 +49,7 @@ public class ProvinceDaoImpl extends GenericSearchableDaoImpl<Province, Integer>
 
         query.select(root);
         name = name.replace("%", "\\%");
-        name = name.replace("_", "\\%");
+        name = name.replace("_", "\\_");
         query.where(
                 builder.and(
                         builder.like(

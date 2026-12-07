@@ -97,7 +97,10 @@ function unverifiedGuard(to,from,next) {
             await store.dispatch("auth/reload");
         }
 
-        if(store.getters["auth/loggedIn"]){
+        if (typeof to.params.token === 'string' && to.params.token.length > 0) {
+            // A verification link must work even when logged out, the page POSTs the token
+            next();
+        } else if(store.getters["auth/loggedIn"]){
             if(!store.state.auth.user.verified){
                 next();
             } else {

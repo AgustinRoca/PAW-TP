@@ -276,14 +276,15 @@ export default class MedicHome extends Vue {
     }
 
     async updateWeekAppointments(){
-        let week = DateTime.fromJSDate(this.selectedDay).plus({ days: 6 }).toJSDate();
+        // Fetch the displayed week (Monday to Sunday), results are grouped by getDay()
+        let week = DateTime.fromJSDate(this.monday).plus({ days: 6 }).toJSDate();
 
         let appointments = await this.getService().list(
             {
                 from: {
-                    year: this.selectedDay.getFullYear(),
-                    month: this.selectedDay.getMonth() + 1,
-                    day: this.selectedDay.getDate()
+                    year: this.monday.getFullYear(),
+                    month: this.monday.getMonth() + 1,
+                    day: this.monday.getDate()
                 },
                 to: {
                     year: week.getFullYear(),
@@ -317,9 +318,9 @@ export default class MedicHome extends Vue {
         return createApiPath(url);
     }
 
-    getMpdMonthOfYear(i: number): string {
-        // @ts-ignore
-        switch (this.monday.plusDays(i).getMonth()) {
+    getMpdMonthOfYear(month: number): string {
+        // month is the 0-based month of the column's date (Date.getMonth())
+        switch (month) {
             case 0:
                 return this.$t('JanuaryAbbreviated').toString();
             case 1:
@@ -345,8 +346,7 @@ export default class MedicHome extends Vue {
             case 11:
                 return this.$t('DecemberAbbreviated').toString();
             default:
-                // @ts-ignore
-                return this.monday.plusDays(i).getMonth();
+                return month.toString();
         }
     }
 

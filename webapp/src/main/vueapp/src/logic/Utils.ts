@@ -41,3 +41,17 @@ export function createApiPath(path: string): string {
 export function getErrorMessage(code:number) {
     return i18n.t("Error"+code).toString();
 }
+
+/**
+ * Message for a failed raw fetch() response: uses the API sub-error code of the body if there is one
+ */
+export async function getResponseErrorMessage(response: Response): Promise<string> {
+    try {
+        let body = await response.json();
+        if (body && Array.isArray(body.errors) && body.errors.length > 0)
+            return getErrorMessage(body.errors[0].code);
+    } catch (e) {
+    }
+
+    return i18n.te("Error" + response.status) ? getErrorMessage(response.status) : getErrorMessage(500);
+}

@@ -114,6 +114,9 @@
                 </div>
             </div>
         </div>
+        <div v-else-if="doctorNotFound" class="row justify-content-center">
+            <p class="mt-5 text-muted">{{ $t('NotFound.requestAppointment.doctor') }}</p>
+        </div>
         <div v-else class="row justify-content-center">
             <b-spinner class="loading-spinner"></b-spinner>
         </div>
@@ -121,7 +124,7 @@
 </template>
 
 <script lang="ts">
-import {Component, Vue} from 'vue-property-decorator';
+import {Component, Vue, Watch} from 'vue-property-decorator';
 import {User} from '~/logic/models/User';
 import {Doctor} from '~/logic/models/Doctor';
 
@@ -157,6 +160,7 @@ export default class SelectAppointment extends Vue {
     private monday:Date = this.getMonday(new Date());
     private weekSlots: Record<number, Record<number, Record<number, AppointmentTimeslot[]>>> = {};
     private doctor:Nullable<Doctor> = null;
+    private doctorNotFound = false;
     private locality:Nullable<Locality> = null;
 
     async created() {
@@ -171,12 +175,24 @@ export default class SelectAppointment extends Vue {
             this.resetWeek();
         }
 
-        this.doctor = await this.$container
+        let doctor = await this.$container
                         .get<DoctorService>(TYPES.Services.DoctorService)
                         .get(parseInt(this.$route.params.memberId));
-        this.locality = await this.$container.get<LocalityService>(TYPES.Services.LocalityService).getById(this.doctor!.office.localityId!);
+        if (!doctor) {
+            this.doctorNotFound = true;
+            return;
+        }
+        this.doctor = doctor;
+        this.locality = await this.$container.get<LocalityService>(TYPES.Services.LocalityService).getById(doctor.office.localityId!);
 
         this.updateSlots()
+    }
+
+    @Watch('$route.params.weekNo')
+    weekNoChanged(): void {
+        // Also covers browser back/forward, which change the week in the URL without calling changeWeek
+        if (this.$route.name !== 'SelectAppointment') return;
+        this.updateWeek();
     }
 
     get disabledPrevious(): boolean {
@@ -326,7 +342,6 @@ export default class SelectAppointment extends Vue {
                 ...this.$route.params,
                 weekNo:""+(prevnum+num)
             }}).catch(()=>{})
-        this.updateWeek()
     }
 
     resetWeek(){

@@ -80,8 +80,8 @@ export class RestRepositoryImpl implements RestRepository {
                     localStorage.setItem(LOGGED_IN_EXPIRATION_DATE_KEY, expDate.toString());
                 }
                 let refreshTokenTTL = headers[REFRESH_TOKEN_TTL_HEADER_NAME];
-                if (ttl) {
-                    let expDate = (new Date()).getTime() + Number.parseInt(ttl);
+                if (refreshTokenTTL) {
+                    let expDate = (new Date()).getTime() + Number.parseInt(refreshTokenTTL);
                     localStorage.setItem(REFRESH_TOKEN_EXPIRATION_DATE_KEY, expDate.toString());
                 }
 

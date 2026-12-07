@@ -1,10 +1,14 @@
 <template>
     <div class="container flex-grow-1 d-flex flex-column w-100 h-100 justify-content-center align-items-center">
-        <div class="px-5 py-3 d-flex flex-column align-items-center justify-content-center styled-container">
+        <div v-if="user && !user.verified" class="px-5 py-3 d-flex flex-column align-items-center justify-content-center styled-container">
             <h1 class="mb-4">{{ $t('MissingEmailVerification') }}</h1>
             <h4>{{ $t('VerificationEmailSent') }}:</h4>
             <h4>"{{ email }}"</h4>
             <h4>{{ $t('UntilVerifiedCantContinue') }}</h4>
+        </div>
+        <div v-else-if="tokenSuccess || (tokenError && !user)" class="px-5 py-3 d-flex flex-column align-items-center justify-content-center styled-container">
+            <h4 v-if="tokenSuccess" class="mb-3">{{ $t('TokenSuccess.loginForm') }}</h4>
+            <RouterLink v-if="!user" class="btn btn-primary" :to="{name: 'Login'}">{{ $t('Login') }}</RouterLink>
         </div>
         <div v-if="tokenError" class="alert alert-danger medicare-alert-error">
             {{ $t('TokenError.loginForm') }}
@@ -18,16 +22,20 @@ import TYPES from '~/logic/types';
 import {VerifyService} from '~/logic/interfaces/services/VerifyService';
 import {State} from 'vuex-class';
 import {User} from '~/logic/models/User';
-import {createPath} from "~/logic/Utils";
+import {createPath, Nullable} from "~/logic/Utils";
+import {APIError} from '~/logic/models/APIError';
+import {StatusCodes} from '~/logic/interfaces/repositories/RestRepository';
 
 @Component
 export default class Unverified extends Vue {
     @State(state => state.auth.user)
-    private readonly user:User;
+    private readonly user:Nullable<User>;
 
     private email = "";
 
     private tokenError: boolean = false;
+
+    private tokenSuccess: boolean = false;
 
     @Watch("user")
     userChange(){
@@ -41,7 +49,8 @@ export default class Unverified extends Vue {
     }
 
     beforeMount(){
-        this.email = this.user.email
+        if (this.user)
+            this.email = this.user.email
     }
 
     getUrl(url:string){
@@ -61,11 +70,17 @@ export default class Unverified extends Vue {
         let service: VerifyService = this.$container.get(TYPES.Services.VerifyService);
         let response = await service.verify(token);
 
-        if (typeof response === 'boolean') {
-            this.tokenError = !response;
-        } else {
-            this.tokenError = true;
-        }
+        // Reload the user so "verified" gets updated (the user watcher then moves on)
+        if (this.user)
+            await this.$store.dispatch("auth/reload");
+
+        // A 404 means the token was already used: if the user is verified it is not an error
+        let alreadyVerified = response instanceof APIError
+            && response.code === StatusCodes.NOT_FOUND
+            && this.user != null && this.user.verified;
+
+        this.tokenSuccess = response === true || alreadyVerified;
+        this.tokenError = !this.tokenSuccess;
     }
 }
 </script>

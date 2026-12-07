@@ -1,6 +1,7 @@
 package ar.edu.itba.paw.webapp.rest;
 
 import ar.edu.itba.paw.interfaces.MediCareException;
+import ar.edu.itba.paw.interfaces.services.AppointmentService;
 import ar.edu.itba.paw.interfaces.services.DoctorService;
 import ar.edu.itba.paw.interfaces.services.WorkdayService;
 import ar.edu.itba.paw.models.Doctor;
@@ -34,6 +35,8 @@ public class WorkdayResource extends GenericResource {
     private WorkdayService workdayService;
     @Autowired
     private DoctorService doctorService;
+    @Autowired
+    private AppointmentService appointmentService;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(WorkdayResource.class);
 
@@ -72,9 +75,7 @@ public class WorkdayResource extends GenericResource {
         }
 
         for (Workday workday : workdays) {
-            if (workday.getStartHour() > workday.getEndHour()
-                    || ((workday.getStartHour().equals(workday.getEndHour())) && (workday.getStartHour() > workday.getEndHour()))) {
-
+            if (!workday.getStartTime().isBefore(workday.getEndTime())) {
                 throw this.unprocessableEntity(ErrorConstants.DATE_FROM_IS_AFTER_TO);
             }
 
@@ -140,11 +141,17 @@ public class WorkdayResource extends GenericResource {
         User user = this.assertUserUnauthorized(request);
         if (!this.isDoctor()) throw this.forbidden();
 
+        Optional<Workday> workday = this.workdayService.findById(id);
+        if (!workday.isPresent()) throw this.notFound();
+
         try {
             this.workdayService.remove(id, user);
         } catch (MediCareException | IllegalArgumentException e){
             throw this.notFound();
         }
+
+        // Its pending appointments are now outside the doctor's hours: cancel them and email the patients
+        this.appointmentService.cancelAppointments(workday.get());
 
         return Response
                 .status(Status.NO_CONTENT)

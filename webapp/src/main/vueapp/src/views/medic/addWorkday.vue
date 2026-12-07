@@ -55,6 +55,7 @@
                 </div>
                 <div class="col-8">
                     <input v-model="endHour" class="form-control" type="time" name="endHour" id="endHour" />
+                    <b-form-invalid-feedback :state="validRange">{{$t("Invalid.workdayForm.workhours")}}</b-form-invalid-feedback>
                 </div>
             </div>
 
@@ -130,7 +131,7 @@ export default class AddWorkday extends Vue {
     submitForm(okCallback: Function) {
         let start = this.getWorkdayTime(this.startHour);
         let end = this.getWorkdayTime(this.endHour);
-        if (!start || !end) return;
+        if (!start || !end || !this.validRange) return;
 
         let day = [ 'MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'][this.dowSelected];
         this.getWorkdayService().createList([{
@@ -152,7 +153,15 @@ export default class AddWorkday extends Vue {
         let end = this.getWorkdayTime(this.endHour);
         console.log(start);
         console.log(end);
-        this.disabledButton = !start || !end;
+        this.disabledButton = !start || !end || !this.validRange;
+    }
+
+    get validRange(): boolean {
+        let start = this.getWorkdayTime(this.startHour);
+        let end = this.getWorkdayTime(this.endHour);
+        // Only checked once both times are set
+        if (!start || !end) return true;
+        return start.hour < end.hour || (start.hour === end.hour && start.minute < end.minute);
     }
 
     private getWorkdayTime(rawString: string): Nullable<WorkdayTime> {

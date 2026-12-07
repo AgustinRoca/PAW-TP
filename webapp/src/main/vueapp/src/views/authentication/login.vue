@@ -71,6 +71,8 @@ import {createPath, isValidEmail, Nullable} from '~/logic/Utils';
 import {authActionTypes} from '~/store/types/auth.types';
 import {State} from 'vuex-class';
 import {User} from '~/logic/models/User';
+import {APIError} from '~/logic/models/APIError';
+import {StatusCodes} from '~/logic/interfaces/repositories/RestRepository';
 
 @Component
 export default class Login extends Vue {
@@ -118,14 +120,16 @@ export default class Login extends Vue {
         this.showInvalid = true;
     }
 
-    public login(e: Event) {
+    public async login(e: Event) {
         e.preventDefault();
         e.stopPropagation();
         if (this.valid){
-            this.$store.dispatch('auth/login', authActionTypes.login({
+            this.invalidCredentials = false;
+            let result = await this.$store.dispatch('auth/login', authActionTypes.login({
                 password: this.password,
                 email: this.email
             }));
+            this.invalidCredentials = result instanceof APIError && result.code === StatusCodes.UNAUTHORIZED;
         }
     }
 

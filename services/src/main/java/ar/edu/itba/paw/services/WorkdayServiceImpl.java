@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,16 +50,15 @@ public class WorkdayServiceImpl extends GenericServiceImpl<WorkdayDao, Workday, 
             return Collections.emptyList();
         }
         Doctor doctor = workdays.stream().findAny().get().getDoctor();
-        List<Workday> workdayList = findByDoctor(doctor);
+        // Compare each new workday with the saved ones and with the others in the same request
+        List<Workday> workdayList = new LinkedList<>(findByDoctor(doctor));
         for (Workday newWorkday : workdays) {
             for (Workday workday : workdayList) {
-                if (workday.getDay().equals(newWorkday.getDay())){
-                    if ((newWorkday.getStartTime().isAfter(workday.getStartTime()) && newWorkday.getStartTime().isBefore(workday.getEndTime()))
-                            || (newWorkday.getEndTime().isBefore(workday.getEndTime()) && newWorkday.getEndTime().isAfter(workday.getStartTime()))){
-                        throw new MediCareException("Workday date overlaps with an existing one");
-                    }
+                if (overlap(workday, newWorkday)) {
+                    throw new MediCareException("Workday date overlaps with an existing one");
                 }
             }
+            workdayList.add(newWorkday);
         }
         return this.repository.create(workdays);
     }
@@ -72,6 +72,13 @@ public class WorkdayServiceImpl extends GenericServiceImpl<WorkdayDao, Workday, 
         if(!doctors.contains(workdayOptional.get().getDoctor()))
             throw new MediCareException("The user is not allowed to delete this workday");
         this.repository.remove(workdayOptional.get());
+    }
+
+    static boolean overlap(Workday a, Workday b) {
+        // Two ranges overlap when each one starts before the other ends; touching ranges (9-10 and 10-11) don't
+        return a.getDay().equals(b.getDay())
+                && a.getStartTime().isBefore(b.getEndTime())
+                && b.getStartTime().isBefore(a.getEndTime());
     }
 
     @Override

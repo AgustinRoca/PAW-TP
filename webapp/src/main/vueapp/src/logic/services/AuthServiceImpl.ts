@@ -24,7 +24,9 @@ export class AuthServiceImpl implements AuthService {
         let response = await this.rest.post<UserPatients | UserDoctors, LoginUser>(AuthServiceImpl.LOGIN_PATH, {
             accepts: UserMIME.ME,
             data: loginUser,
-            contentType: AuthMIME.LOGIN
+            contentType: AuthMIME.LOGIN,
+            // A 401 here means wrong credentials, there is no session to refresh
+            retry: false
         });
 
         return response.response;
@@ -49,7 +51,8 @@ export class AuthServiceImpl implements AuthService {
         let response = await this.rest.post<User, void>(AuthServiceImpl.LOGOUT_PATH, {
             accepts: ErrorMIME,
             data: undefined,
-            contentType: JSON_MIME
+            contentType: JSON_MIME,
+            retry: false
         });
 
         return response.isOk ? true : response.error!;

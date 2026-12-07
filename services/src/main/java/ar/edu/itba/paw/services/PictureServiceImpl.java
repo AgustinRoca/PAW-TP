@@ -27,10 +27,12 @@ public class PictureServiceImpl extends GenericServiceImpl<PictureDao, Picture, 
     public User changeProfilePic(User user, Picture picture) {
         if(user == null)
             throw new IllegalArgumentException();
-        if (user.getProfilePictureId() != null)
-            remove(user.getProfilePictureId());
+        // Point the user to the new picture before deleting the old one, which the user still references
+        Integer oldPictureId = user.getProfilePictureId();
         user.setProfilePicture(create(picture));
         userService.update(user);
+        if (oldPictureId != null)
+            remove(oldPictureId);
         return user;
     }
 }

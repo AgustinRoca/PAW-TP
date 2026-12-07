@@ -5,6 +5,8 @@ import {Province} from '~/logic/models/Province';
 
 export interface ProvinceState {
     provinces: Province[],
+    // Country the provinces (loaded or loading) belong to
+    countryId: Nullable<ID>,
     _listLoading: CacheableAsyncProperty<Nullable<Province[]> | APIError>
 }
 
@@ -19,7 +21,10 @@ export const provinceActionTypes: DefineTypes<ProvinceActions> = {
 };
 
 export interface ProvinceMutations {
-    setPromise: Promise<Nullable<Province[]> | APIError>,
+    setPromise: {
+        countryId: ID,
+        promise: Promise<Nullable<Province[]> | APIError>
+    },
     setProvinces: Province[]
 }
 

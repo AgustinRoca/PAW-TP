@@ -16,8 +16,6 @@
                         <p>{{ user.surname }}</p>
                     </div>
                 </div>
-                <input v-model="phone" :placeholder='$t("Phone")' type="text" name="phone" id="phone"
-                       class="form-control w-50 mb-1"/>
                 <p>{{ user.email }}</p>
                 <textarea v-model="comment" :placeholder="$t('OptionalComment')" class="form-control mt-3" name="comment"
                           id="comment" cols="30" rows="5"/>
@@ -65,7 +63,7 @@
                                         [
                                             getDoW(date.getDay()),
                                             date.getDate(),
-                                            getMoY(date.getMonth()),
+                                            getMoY(date.getMonth() + 1),
                                             timeWithZero(date.getHours()),
                                             timeWithZero(date.getMinutes())
                                         ]
@@ -94,6 +92,9 @@
                     </div>
                 </div>
             </div>
+        </div>
+        <div v-else-if="doctorNotFound" class="row justify-content-center">
+            <p class="mt-5 text-muted">{{ $t('NotFound.requestAppointment.doctor') }}</p>
         </div>
         <div v-else class="row justify-content-center">
             <b-spinner class="loading-spinner"></b-spinner>
@@ -125,6 +126,7 @@ export default class RequestAppointment extends Vue {
     private calendarIcon = calendarIcon;
     private date: Nullable<Date> = null;
     private doctor:Nullable<Doctor> = null;
+    private doctorNotFound = false;
     private locality:Nullable<Locality> = null;
 
     @State(state => state.doctorSpecialties.doctorSpecialties)
@@ -133,7 +135,6 @@ export default class RequestAppointment extends Vue {
     private readonly user:Nullable<User>;
 
     private motive:string = "";
-    private phone:string = "";
     private comment:string = "";
 
     @Watch('user', {immediate: true})
@@ -147,17 +148,22 @@ export default class RequestAppointment extends Vue {
 
     async mounted(){
         this.$store.dispatch('doctorSpecialties/loadDoctorSpecialties', doctorSpecialtyActionTypes.loadDoctorSpecialties());
+        // The route month is 1-based (January = 1), Date expects it 0-based
         this.date = new Date(
             parseInt(this.$route.params.year),
-            parseInt(this.$route.params.monthOfYear),
+            parseInt(this.$route.params.monthOfYear) - 1,
             parseInt(this.$route.params.dayOfMonth),
             parseInt(this.$route.params.hourOfDay),
             parseInt(this.$route.params.minuteOfHour)
         );
-        this.phone = this.user?.phone || "";
-        this.doctor = await this.$container.get<DoctorService>(TYPES.Services.DoctorService)
+        let doctor = await this.$container.get<DoctorService>(TYPES.Services.DoctorService)
                         .get(parseInt(this.$route.params.doctorId));
-        this.locality = await this.$container.get<LocalityService>(TYPES.Services.LocalityService).getById(this.doctor!.office.localityId!);
+        if (!doctor) {
+            this.doctorNotFound = true;
+            return;
+        }
+        this.doctor = doctor;
+        this.locality = await this.$container.get<LocalityService>(TYPES.Services.LocalityService).getById(doctor.office.localityId!);
     }
 
     getApiUrl(url:string):string{
@@ -186,7 +192,7 @@ export default class RequestAppointment extends Vue {
                 return this.$t('Friday').toString();
             case 6:
                 return this.$t('Saturday').toString();
-            case 7:
+            case 0:
                 return this.$t('Sunday').toString();
             default:
                 return t.toString();
@@ -242,7 +248,7 @@ export default class RequestAppointment extends Vue {
             .create({
                 date_from: {
                     year: this.date!.getFullYear(),
-                    month: this.date!.getMonth(),
+                    month: this.date!.getMonth() + 1,
                     day: this.date!.getDate(),
                     hour: this.date!.getHours(),
                     minute: this.date!.getMinutes(),

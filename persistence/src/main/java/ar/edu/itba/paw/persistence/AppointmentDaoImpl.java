@@ -234,15 +234,17 @@ public class AppointmentDaoImpl extends GenericDaoImpl<Appointment, Integer> imp
         CriteriaQuery<Appointment> query = builder.createQuery(Appointment.class);
         Root<Appointment> root = query.from(Appointment.class);
 
+        // Only appointments still to come: past ones stay PENDING, since nothing changes their status
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime fromDate = new LocalDateTime(now.getYear(), now.getMonthOfYear(), now.getDayOfMonth(), 0, 0).plusDays(1);
 
         query.select(root);
         query.where(builder.and(
                 builder.equal(root.get(Appointment_.doctor), workday.getDoctor()),
                 builder.equal(root.get(Appointment_.appointmentStatus), AppointmentStatus.PENDING),
+                builder.greaterThanOrEqualTo(root.get(Appointment_.fromDate), now),
+                // "dow" counts from Sunday = 0, like WorkdayDay ("isodow" has Sunday = 7)
                 builder.equal(
-                        builder.function("DATE_PART", Integer.class, builder.literal("isodow"), root.get(Appointment_.fromDate)),
+                        builder.function("DATE_PART", Integer.class, builder.literal("dow"), root.get(Appointment_.fromDate)),
                         workday.getDay().toInteger()
                 ),
                 builder.and(
@@ -268,7 +270,8 @@ public class AppointmentDaoImpl extends GenericDaoImpl<Appointment, Integer> imp
                                                 builder.function("HOUR", Integer.class, root.get(Appointment_.fromDate)),
                                                 workday.getEndHour()
                                         ),
-                                        builder.lessThanOrEqualTo(
+                                        // An appointment starting at the end time isn't in the workday
+                                        builder.lessThan(
                                                 builder.function("MINUTE", Integer.class, root.get(Appointment_.fromDate)),
                                                 workday.getEndMinute()
                                         )

@@ -115,6 +115,7 @@ public class UserServiceImpl extends GenericSearchableServiceImpl<UserDao, User,
     @Transactional
     public void update(User user) {
         Optional<User> userOptional = this.repository.findByEmail(user.getEmail());
+        boolean emailChanged = false;
         if (userOptional.isPresent()) {
             if (!userOptional.get().equals(user)) {
                 // The email belongs to another user
@@ -125,17 +126,13 @@ public class UserServiceImpl extends GenericSearchableServiceImpl<UserDao, User,
                 // Already exists in DB, the email has changed
                 if (!this.isValidEmailDomain(user.getEmail()))
                     throw new InvalidEmailDomain();
-                user.setVerified(false);
-                if (user.getVerificationToken() != null) {
-                    this.verificationTokenService.remove(user.getVerificationToken().getId());
-                    user.setVerificationToken(null);
-                }
+                emailChanged = true;
             } else {
                 throw new NoSuchElementException();
             }
         }
 
-        if (user.getVerificationToken() != null) {
+        if (!emailChanged && user.getVerificationToken() != null) {
             Optional<User> userToken = this.repository.findByVerificationTokenId(user.getVerificationToken().getId());
             if (userToken.isPresent() && !userToken.get().equals(user)) {
                 throw new MediCareException("Verification token already exists");
@@ -155,7 +152,8 @@ public class UserServiceImpl extends GenericSearchableServiceImpl<UserDao, User,
         if (user.getVerified() != null) {
             userToSave.setVerified(user.getVerified());
         }
-        if (user.getProfilePicture() != null) {
+        // Compare ids: the picture of a user loaded in another request is a lazy proxy that can't be read anymore
+        if (user.getProfilePictureId() != null && !user.getProfilePictureId().equals(userToSave.getProfilePictureId())) {
             userToSave.setProfilePicture(user.getProfilePicture());
         }
         if (user.getFirstName() != null) {
@@ -165,7 +163,20 @@ public class UserServiceImpl extends GenericSearchableServiceImpl<UserDao, User,
             userToSave.setSurname(user.getSurname());
         }
 
+        VerificationToken oldToken = null;
+        if (emailChanged) {
+            // The new address has to be verified. Unlink the old token here and delete it after saving.
+            oldToken = userToSave.getVerificationToken();
+            userToSave.setVerified(false);
+            userToSave.setVerificationToken(null);
+            user.setVerified(false);
+            user.setVerificationToken(null);
+        }
+
         super.update(userToSave);
+        if (oldToken != null) {
+            this.verificationTokenService.remove(oldToken.getId());
+        }
     }
 
     @Override
@@ -204,19 +215,27 @@ public class UserServiceImpl extends GenericSearchableServiceImpl<UserDao, User,
     @Override
     @Transactional
     public boolean verify(User user, String token) {
-        if (user.getVerified()) {
+        // Work on the saved user: update() only copies non-null fields, so it couldn't clear the token
+        Optional<User> userOptional = this.findById(user.getId());
+        if (!userOptional.isPresent()) {
+            return false;
+        }
+        User savedUser = userOptional.get();
+        if (Boolean.TRUE.equals(savedUser.getVerified())) {
             return false;
         }
 
-        if (user.getVerificationToken() != null && user.getVerificationToken().getToken().equals(token)) {
-            user.setVerified(true);
-            user.setVerificationToken(null);
-            update(user);
-            verificationTokenService.remove(user.getVerificationToken().getId());
-            return true;
-        } else {
+        VerificationToken verificationToken = savedUser.getVerificationToken();
+        if (verificationToken == null || !verificationToken.getToken().equals(token)) {
             return false;
         }
+
+        savedUser.setVerified(true);
+        savedUser.setVerificationToken(null);
+        super.update(savedUser);
+        // Only now that no user points to it
+        this.verificationTokenService.remove(verificationToken.getId());
+        return true;
     }
 
     @Override

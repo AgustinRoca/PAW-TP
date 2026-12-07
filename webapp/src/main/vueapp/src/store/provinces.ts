@@ -20,16 +20,20 @@ const state = (): ProvinceState => ({
         loaded: false,
         promise: null
     } as ProvinceState['_listLoading'],
-    provinces: [] as Province[]
+    provinces: [] as Province[],
+    countryId: null
 });
 
 const actions: DefineActionTree<ProvinceActions, ProvinceState, RootState> = {
     async loadProvinces({state, commit}, {payload}) {
-        if (state._listLoading.loaded) return;
-        if (state._listLoading.promise) return;
+        // The cache is only valid for the country it was loaded for
+        if (state.countryId === payload.countryId) {
+            if (state._listLoading.loaded) return;
+            if (state._listLoading.promise) return;
+        }
 
         let promise = getService().list(payload.countryId);
-        commit(provinceMutationTypes.setPromise(promise));
+        commit(provinceMutationTypes.setPromise({countryId: payload.countryId, promise}));
 
         let data: Nullable<Province[]> | APIError = null;
         try {
@@ -38,13 +42,21 @@ const actions: DefineActionTree<ProvinceActions, ProvinceState, RootState> = {
             return;
         }
 
+        // Another country was requested meanwhile
+        if (state._listLoading.promise !== promise) return;
+
         commit(provinceMutationTypes.setProvinces(data === null || data instanceof APIError ? [] : data));
     }
 };
 
 const mutations: DefineMutationTree<ProvinceMutations, ProvinceState> = {
     setPromise(state, {payload}): void {
-        state._listLoading.promise = payload;
+        if (state.countryId !== payload.countryId) {
+            state.provinces = [];
+            state._listLoading.loaded = false;
+        }
+        state.countryId = payload.countryId;
+        state._listLoading.promise = payload.promise;
     },
     setProvinces(state, {payload}): void {
         state.provinces = payload;

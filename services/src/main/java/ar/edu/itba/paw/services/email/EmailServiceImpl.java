@@ -3,6 +3,7 @@ package ar.edu.itba.paw.services.email;
 import ar.edu.itba.paw.interfaces.daos.AppointmentDao;
 import ar.edu.itba.paw.interfaces.services.EmailService;
 import ar.edu.itba.paw.models.Appointment;
+import ar.edu.itba.paw.models.AppointmentStatus;
 import ar.edu.itba.paw.models.User;
 import org.apache.commons.text.StringSubstitutor;
 import org.joda.time.DateTime;
@@ -12,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
+import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
@@ -77,6 +79,11 @@ public class EmailServiceImpl implements EmailService {
     private static final String MESSAGE_SOURCE_DISCLAIMER = "email.disclaimer";
 
     private void sendEmail(String to, String subject, String html) throws MessagingException{
+        if (to == null || to.trim().isEmpty()) {
+            // Doctors signed up through the API before the fix have no email
+            LOGGER.warn("Not sending \"{}\": there's no recipient address", subject);
+            return;
+        }
         InternetAddress[] parsed;
         try {
             parsed = InternetAddress.parse(to);
@@ -92,7 +99,12 @@ public class EmailServiceImpl implements EmailService {
         helper.setTo(parsed);
         helper.setText(html, true);
 
-        javaMailSender.send(mailMessage);
+        try {
+            javaMailSender.send(mailMessage);
+        } catch (MailException e) {
+            // Unchecked: turn it into the exception every caller already handles
+            throw new MessagingException(e.getMessage(), e);
+        }
         LOGGER.info("Email sent to {} with subject: {}", to, subject);
     }
 
@@ -420,28 +432,50 @@ public class EmailServiceImpl implements EmailService {
 
         String finalDoctorHtml = doctorHtml;
         String finalPatientHtml = patientHtml;
+        Integer appointmentId = appointment.getId();
         timer.schedule(new TimerTask() {
             @Override
             public void run() {
                 try {
-                    sendEmail(appointment.getDoctor().getEmail(), doctorSubject, finalDoctorHtml);
-                    LOGGER.info("Notification email sent to: {} for appointment {}", appointment.getDoctor(), appointment);
-                } catch (MessagingException e) {
-                    LOGGER.error("Couldn't send notifying appointment email to doctor: {}, to notify appointment: {}",
-                            appointment.getDoctor().getEmail(), appointment);
+                    sendReminder(appointmentId, doctorSubject, finalDoctorHtml, patientSubject, finalPatientHtml);
+                } catch (RuntimeException e) {
+                    // An exception would kill the timer, and every other reminder scheduled on it with it
+                    LOGGER.error("Couldn't send the reminder for appointment {}", appointmentId, e);
                 }
-                try {
-                    sendEmail(appointment.getPatient().getUser().getEmail(), patientSubject, finalPatientHtml);
-                    LOGGER.info("Notification email sent to: {} for appointment {}", appointment.getPatient(), appointment);
-                } catch (MessagingException e) {
-                    LOGGER.error("Couldn't send notifying appointment email to patient: {}, to notify appointment: {}",
-                            appointment.getDoctor().getEmail(), appointment);
-                }
-                appointment.setWasNotificationEmailSent(true);
-                appointmentDao.update(appointment);
             }
         }, appointment.getFromDate().minusDays(1).toDate());
         LOGGER.info("Notification email scheduled to: {} at {}", appointment.getPatient(), appointment.getFromDate().minusDays(1).toDate());
+    }
+
+    /**
+     * Sends the reminder scheduled a day earlier. The appointment is read again because it may have been cancelled
+     * (or reminded) since then, and only the flag is saved, so the status read hours ago isn't written back.
+     */
+    void sendReminder(Integer appointmentId, String doctorSubject, String doctorHtml, String patientSubject, String patientHtml) {
+        Optional<Appointment> appointmentOptional = appointmentDao.findById(appointmentId);
+        if (!appointmentOptional.isPresent()) return;
+        Appointment appointment = appointmentOptional.get();
+        if (appointment.getAppointmentStatus() != AppointmentStatus.PENDING || appointment.wasNotificationEmailSent()) {
+            LOGGER.info("Not reminding appointment {}: it's {}", appointmentId, appointment.getAppointmentStatus());
+            return;
+        }
+
+        try {
+            sendEmail(appointment.getDoctor().getEmail(), doctorSubject, doctorHtml);
+            LOGGER.info("Notification email sent to: {} for appointment {}", appointment.getDoctor(), appointment);
+        } catch (MessagingException e) {
+            LOGGER.error("Couldn't send notifying appointment email to doctor: {}, to notify appointment: {}",
+                    appointment.getDoctor().getEmail(), appointment);
+        }
+        try {
+            sendEmail(appointment.getPatient().getUser().getEmail(), patientSubject, patientHtml);
+            LOGGER.info("Notification email sent to: {} for appointment {}", appointment.getPatient(), appointment);
+        } catch (MessagingException e) {
+            LOGGER.error("Couldn't send notifying appointment email to patient: {}, to notify appointment: {}",
+                    appointment.getPatient().getUser().getEmail(), appointment);
+        }
+        appointment.setWasNotificationEmailSent(true);
+        appointmentDao.update(appointment);
     }
 
     @PostConstruct

@@ -7,6 +7,7 @@ import ar.edu.itba.paw.models.Doctor;
 import ar.edu.itba.paw.models.DoctorSpecialty;
 import ar.edu.itba.paw.models.Locality;
 import ar.edu.itba.paw.models.Paginator;
+import ar.edu.itba.paw.models.User;
 import ar.edu.itba.paw.webapp.media_types.DoctorMIME;
 import ar.edu.itba.paw.webapp.media_types.ErrorMIME;
 import ar.edu.itba.paw.webapp.media_types.MIMEHelper;
@@ -15,6 +16,7 @@ import ar.edu.itba.paw.webapp.rest.utils.GenericResource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import javax.servlet.http.HttpServletRequest;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.HttpHeaders;
@@ -63,7 +65,11 @@ public class DoctorResource extends GenericResource {
             searchedLocalities = Collections.emptyList();
         } else {
             Optional<Locality> searchedLocality = this.localityService.findById(locality);
-            searchedLocalities = searchedLocality.map(Collections::singletonList).orElse(Collections.emptyList());
+            if (!searchedLocality.isPresent()) {
+                // An unknown locality matches no doctor (an empty filter would match all of them)
+                return this.emptyPage(page, perPage, uriInfo);
+            }
+            searchedLocalities = Collections.singletonList(searchedLocality.get());
         }
 
         Collection<DoctorSpecialty> searchedSpecialties;
@@ -71,7 +77,10 @@ public class DoctorResource extends GenericResource {
             searchedSpecialties = Collections.emptyList();
         } else {
             Optional<DoctorSpecialty> searchedSpecialty = this.doctorSpecialtyService.findById(specialty);
-            searchedSpecialties = searchedSpecialty.map(Collections::singletonList).orElse(Collections.emptyList());
+            if (!searchedSpecialty.isPresent()) {
+                return this.emptyPage(page, perPage, uriInfo);
+            }
+            searchedSpecialties = Collections.singletonList(searchedSpecialty.get());
         }
 
         if (name != null) name = name.trim();
@@ -105,6 +114,12 @@ public class DoctorResource extends GenericResource {
                 .build();
     }
 
+    private Response emptyPage(int page, int perPage, UriInfo uriInfo) {
+        return this.createPaginatorResponse(new Paginator<Doctor>(Collections.emptyList(), page, perPage, 0L), uriInfo)
+                .type(DoctorMIME.GET_LIST)
+                .build();
+    }
+
     @GET
     @Path("{id}")
     @Produces({DoctorMIME.GET, ErrorMIME.ERROR})
@@ -128,6 +143,7 @@ public class DoctorResource extends GenericResource {
     public Response updateEntity(
             Doctor doctor,
             @Context HttpHeaders httpheaders,
+            @Context HttpServletRequest request,
             @PathParam("id") Integer id) {
         MIMEHelper.assertServerType(httpheaders, DoctorMIME.GET);
 
@@ -138,6 +154,14 @@ public class DoctorResource extends GenericResource {
         Optional<Doctor> doctorOptional = this.doctorService.findById(id);
         if (!doctorOptional.isPresent()) throw this.notFound();
 
+        // A doctor can only edit their own profile
+        User user = this.assertUserUnauthorized(request);
+        if (!doctorOptional.get().getUser().getId().equals(user.getId())) throw this.forbidden();
+
+        if (doctor.getDoctorSpecialties() == null) {
+            // specialtyIds left out: keep the current ones
+            doctor.setDoctorSpecialties(doctorOptional.get().getDoctorSpecialties());
+        }
         Collection<DoctorSpecialty> doctorSpecialties = this.doctorSpecialtyService.findByIds(
                 doctor.getDoctorSpecialties()
                         .stream()

@@ -13,7 +13,7 @@ H=$WORK/headers
 B=$WORK/body
 FAILED=0
 
-sql() { docker exec -i "$PG" psql -U paw -d paw -v ON_ERROR_STOP=1 -tA -c "$1"; }
+sql() { docker exec -i "$PG" psql -U paw -d paw -v ON_ERROR_STOP=1 -qtA -c "$1"; }
 
 dump_logs() {
     echo "::group::Tomcat and app logs"
@@ -60,7 +60,7 @@ echo "API up after about $((i * 2)) s"
 # Hibernate created the tables at startup; add the reference data a doctor's office needs
 sql "INSERT INTO system_country (country_id, name) VALUES ('AR', 'Argentina')"
 sql "INSERT INTO system_province (province_id, name, country_id) VALUES (nextval('system_province_province_id_seq'), 'Buenos Aires', 'AR')"
-LOCALITY=$(sql "INSERT INTO system_locality (locality_id, name, province_id) VALUES (nextval('system_locality_locality_id_seq'), 'Palermo', currval('system_province_province_id_seq')) RETURNING locality_id")
+LOCALITY=$(sql "INSERT INTO system_locality (locality_id, name, province_id) VALUES (nextval('system_locality_locality_id_seq'), 'Palermo', (SELECT province_id FROM system_province WHERE country_id = 'AR')) RETURNING locality_id")
 sql "INSERT INTO system_doctor_specialty (specialty_id, name) VALUES (nextval('system_doctor_specialty_specialty_id_seq'), 'Clinica')" > /dev/null
 
 # --- Helpers ------------------------------------------------------------------------------------------------------

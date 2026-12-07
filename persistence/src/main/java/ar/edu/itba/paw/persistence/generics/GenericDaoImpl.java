@@ -253,15 +253,13 @@ public abstract class GenericDaoImpl<M extends GenericModel<I>, I> implements Ge
         Root<M> root = query.from(this.mClass);
 
         query.select(root);
-        // Match \, % and _ literally, with \ as the escape character
-        value = value.replace("\\", "\\\\");
+        // Match % and _ literally: \ is PostgreSQL's default LIKE escape character
         value = value.replace("%", "\\%");
         value = value.replace("_", "\\_");
         query.where(
                 builder.like(
                         builder.lower(root.get(attribute).as(String.class)),
-                        stringSearchType.transform(value.toLowerCase()),
-                        '\\'
+                        stringSearchType.transform(value.toLowerCase())
                 )
         );
 
